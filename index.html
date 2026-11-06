@@ -72,7 +72,7 @@
           </div>
           <div class="metric-chip glass">
             <span class="metric-label">Graduation</span>
-            <span class="metric-value">May 2027</span>
+            <span class="metric-value">December 2026</span>
           </div>
         </div>
       </div>
@@ -88,6 +88,39 @@
 
       <div class="projects-scroll-container">
         <div class="projects-track">
+
+          <!-- Project 0 -->
+          <article class="project-card">
+            <div class="project-artifact">
+              <img src="/0_mechinterp.jpg"
+                alt="Adding a stop sign to a driving scene changes which sparse autoencoder features activate"
+                class="artifact-image" style="object-position: top" />
+            </div>
+            <div class="project-content">
+              <div class="project-tags">
+                <span class="tag glass">Research</span>
+                <span class="tag glass">Interpretability</span>
+                <span class="tag glass">Autonomous Driving</span>
+              </div>
+              <h3 class="project-title">Mechanistic Interpretability for End-to-End Self-Driving</h3>
+              <p class="project-summary">
+                Trained sparse autoencoders on an end-to-end driving planner to uncover features for route intent,
+                speed, and braking, then steered those features to predictably change the planned trajectory.
+              </p>
+              <div class="project-metrics">
+                <span class="metric-chip glass">
+                  <span class="metric-value">CoRL 2026</span>
+                  <span class="metric-label">Accepted</span>
+                </span>
+                <span class="metric-chip glass">
+                  <span class="metric-value">98.3%</span>
+                  <span class="metric-label">Intent Recovery</span>
+                </span>
+              </div>
+              <a href="https://mgagvani.github.io/mechanistic-interpretability-for-e2e-driving/" class="project-link"
+                target="_blank" rel="noopener noreferrer">Read more →</a>
+            </div>
+          </article>
 
           <!-- Project 1 -->
           <article class="project-card">
@@ -334,10 +367,11 @@
             </svg>
           </div>
         </div>
-      </div>
 
-      <div class="scroll-progress">
-        <div class="scroll-progress-bar"></div>
+        <!-- Inside the container so it stays on screen while the container is pinned -->
+        <div class="scroll-progress">
+          <div class="scroll-progress-bar"></div>
+        </div>
       </div>
     </section>
 
@@ -356,16 +390,29 @@
           <!-- Experience 1 -->
           <div class="experience-card glass">
             <div class="experience-header">
-              <h3>Modeling & Simulation Intern</h3>
+              <h3>Engineering Intern</h3>
+              <span class="experience-company">SpaceX</span>
+            </div>
+            <span class="experience-date">May 2026 — August 2026</span>
+            <p>Supported hot-fire validation of a new closed-loop engine controller for Starship landing.
+              Rebuilt Raptor turbopump safety-limit tooling deployed on Starship Flight 13, and built surrogate engine
+              models that cut error by 60%.
+            </p>
+          </div>
+
+          <!-- Experience 2 -->
+          <div class="experience-card glass">
+            <div class="experience-header">
+              <h3>Software Engineering Intern</h3>
               <span class="experience-company">Sedaro</span>
             </div>
-            <span class="experience-date">June 2025 — Present</span>
+            <span class="experience-date">June 2025 — January 2026</span>
             <p>Led design for an agentic LLM assistant for wargaming and analysis ($1.5M SBIR).
               Also ported astrodynamics and satellite control code from Python to Rust, achieving a 55x speedup.
             </p>
           </div>
 
-          <!-- Experience 2 -->
+          <!-- Experience 3 -->
           <div class="experience-card glass">
             <div class="experience-header">
               <h3>Research Assistant</h3>
@@ -373,12 +420,13 @@
             </div>
             <span class="experience-date">September 2024 — Present</span>
             <p>
-              Currently working on diffusion modeling for end-to-end control of autonomous vehicles.
-              Previously presented my work on intepretable end-to-end models at the Purdue ICON student conference.
+              Fine-tuned a diffusion vision-language-action model for end-to-end driving, achieving state-of-the-art
+              path planning on nuScenes (published at IROS 2026). Previously presented my work on interpretable
+              end-to-end models at the Purdue ICON student conference.
             </p>
           </div>
 
-          <!-- Experience 3 -->
+          <!-- Experience 4 -->
           <div class="experience-card glass">
             <div class="experience-header">
               <h3>Research Intern</h3>
@@ -392,7 +440,7 @@
             </p>
           </div>
 
-          <!-- Experience 4 -->
+          <!-- Experience 5 -->
           <div class="experience-card glass">
             <div class="experience-header">
               <h3>Engineering Intern</h3>

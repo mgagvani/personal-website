@@ -33,6 +33,9 @@ const AUTO_ROTATE_SPEED = 0.002 // radians per frame
 const AUTO_ROTATE_RESUME_MS = 100 // delay after the user lets go before auto-rotation eases back in
 let autoRotateSpeed = AUTO_ROTATE_SPEED
 
+// The camera-projected nuScenes colors are mostly gray, so saturation is scaled up on load
+const SATURATION_BOOST = 4
+
 /**
  * Initialize the Three.js scene with PLY point cloud
  */
@@ -139,6 +142,7 @@ function loadPointCloud() {
             // Use vertex colors from PLY if available
             let material
             if (geometry.hasAttribute('color')) {
+                boostSaturation(geometry.getAttribute('color'), SATURATION_BOOST)
                 material = new THREE.PointsMaterial({
                     size: 0.15,
                     vertexColors: true,
@@ -173,6 +177,23 @@ function loadPointCloud() {
             createFallbackPointCloud()
         }
     )
+}
+
+/**
+ * Scale the saturation of every color in a buffer attribute.
+ * Works in sRGB so the boost matches how the colors look on screen
+ * (PLYLoader stores them as linear).
+ */
+function boostSaturation(colorAttribute, factor) {
+    const color = new THREE.Color()
+    const hsl = {}
+    for (let i = 0; i < colorAttribute.count; i++) {
+        color.fromBufferAttribute(colorAttribute, i)
+        color.getHSL(hsl, THREE.SRGBColorSpace)
+        color.setHSL(hsl.h, Math.min(1, hsl.s * factor), hsl.l, THREE.SRGBColorSpace)
+        colorAttribute.setXYZ(i, color.r, color.g, color.b)
+    }
+    colorAttribute.needsUpdate = true
 }
 
 /**

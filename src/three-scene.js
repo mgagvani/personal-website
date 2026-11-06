@@ -28,6 +28,11 @@ let previousMouseY = 0
 let cameraTheta = 0 // horizontal angle
 let cameraPhi = 0.4 // vertical angle (radians from horizontal)
 
+// Auto-rotation
+const AUTO_ROTATE_SPEED = 0.002 // radians per frame
+const AUTO_ROTATE_RESUME_MS = 100 // delay after the user lets go before auto-rotation eases back in
+let autoRotateSpeed = AUTO_ROTATE_SPEED
+
 /**
  * Initialize the Three.js scene with PLY point cloud
  */
@@ -85,10 +90,12 @@ export function initThreeScene() {
     canvas.addEventListener('mouseleave', onMouseUp)
     canvas.addEventListener('wheel', onWheel, { passive: false })
 
-    // Touch support
-    canvas.addEventListener('touchstart', onTouchStart, { passive: false })
-    canvas.addEventListener('touchmove', onTouchMove, { passive: false })
+    // Touch support - horizontal drags orbit; vertical drags scroll the page
+    // (the canvas has touch-action: pan-y, so these listeners must never block scrolling)
+    canvas.addEventListener('touchstart', onTouchStart, { passive: true })
+    canvas.addEventListener('touchmove', onTouchMove, { passive: true })
     canvas.addEventListener('touchend', onTouchEnd)
+    canvas.addEventListener('touchcancel', onTouchEnd)
 }
 
 /**
@@ -231,10 +238,12 @@ function animate() {
     animationId = requestAnimationFrame(animate)
     time += 0.016 // ~60fps
 
-    // Auto-rotate camera when not interacting
-    if (!isUserInteracting) {
-        cameraTheta += 0.002
-        updateCameraPosition()
+    // Auto-rotate camera when not interacting, easing back up to speed after a drag
+    if (isUserInteracting) {
+        autoRotateSpeed = 0
+    } else {
+        autoRotateSpeed += (AUTO_ROTATE_SPEED - autoRotateSpeed) * 0.08
+        cameraTheta += autoRotateSpeed
     }
 
     // Smooth camera distance transition
@@ -301,11 +310,11 @@ function onMouseUp() {
     isDragging = false
     document.body.classList.remove('canvas-dragging')
 
-    // Resume auto-rotation after 2 seconds of inactivity
+    // Resume auto-rotation shortly after release
     clearTimeout(interactionTimeout)
     interactionTimeout = setTimeout(() => {
         isUserInteracting = false
-    }, 500)
+    }, AUTO_ROTATE_RESUME_MS)
 }
 
 /**
@@ -329,7 +338,7 @@ function onWheel(event) {
     // Resume auto-rotation after delay
     interactionTimeout = setTimeout(() => {
         isUserInteracting = false
-    }, 500)
+    }, AUTO_ROTATE_RESUME_MS)
 }
 
 /**
@@ -337,11 +346,9 @@ function onWheel(event) {
  */
 function onTouchStart(event) {
     if (event.touches.length === 1) {
-        event.preventDefault()
         isDragging = true
         isUserInteracting = true
         previousMouseX = event.touches[0].clientX
-        previousMouseY = event.touches[0].clientY
         clearTimeout(interactionTimeout)
     }
 }
@@ -351,19 +358,14 @@ function onTouchStart(event) {
  */
 function onTouchMove(event) {
     if (!isDragging || event.touches.length !== 1) return
-    event.preventDefault()
 
     const deltaX = event.touches[0].clientX - previousMouseX
-    const deltaY = event.touches[0].clientY - previousMouseY
 
-    // Orbit camera around the scene
+    // Horizontal orbit only - vertical swipes belong to page scrolling on touch screens
     cameraTheta -= deltaX * 0.005
-    cameraPhi += deltaY * 0.003
-    cameraPhi = Math.max(0.1, Math.min(1.4, cameraPhi))
     updateCameraPosition()
 
     previousMouseX = event.touches[0].clientX
-    previousMouseY = event.touches[0].clientY
 }
 
 /**
@@ -372,9 +374,10 @@ function onTouchMove(event) {
 function onTouchEnd() {
     isDragging = false
 
+    clearTimeout(interactionTimeout)
     interactionTimeout = setTimeout(() => {
         isUserInteracting = false
-    }, 500)
+    }, AUTO_ROTATE_RESUME_MS)
 }
 
 /**
@@ -397,6 +400,7 @@ export function destroyThreeScene() {
         canvas.removeEventListener('touchstart', onTouchStart)
         canvas.removeEventListener('touchmove', onTouchMove)
         canvas.removeEventListener('touchend', onTouchEnd)
+        canvas.removeEventListener('touchcancel', onTouchEnd)
     }
 
     window.removeEventListener('resize', onWindowResize)

@@ -14,7 +14,6 @@ gsap.registerPlugin(ScrollTrigger)
 // Global state
 let currentSection = 'hero'
 const navIndicator = document.querySelector('.nav-indicator')
-let indicatorAnimationInProgress = false
 let navNavigationInProgress = false
 
 // Analytics helper - safe wrapper for gtag
@@ -26,16 +25,22 @@ function trackEvent(eventName, params = {}) {
 
 // Initialize when DOM is ready
 document.addEventListener('DOMContentLoaded', () => {
-  initThreeScene()
+  // Mark body as loaded for CSS animations (scheduled first so a failure below can't leave the page invisible)
+  setTimeout(() => {
+    document.body.classList.add('loaded')
+  }, 100)
+
+  try {
+    initThreeScene()
+  } catch (error) {
+    // No WebGL (hardware acceleration off, blocked by policy, old device) - run without the background
+    console.warn('3D background disabled:', error)
+    document.getElementById('three-canvas')?.remove()
+  }
   initNavIndicator()
   initAnimations()
   initHorizontalScrollSections()
   initInteractions()
-
-  // Mark body as loaded for CSS animations
-  setTimeout(() => {
-    document.body.classList.add('loaded')
-  }, 100)
 })
 
 /**
@@ -146,29 +151,23 @@ function initNavIndicator() {
  */
 function moveIndicatorToLink(link) {
   const indicator = document.querySelector('.nav-indicator')
-  if (!indicator || indicatorAnimationInProgress) return
-
-  indicatorAnimationInProgress = true
+  if (!indicator) return
 
   // Get link's position relative to nav-links container
   const navLinks = link.closest('.nav-links')
-  if (!navLinks) {
-    indicatorAnimationInProgress = false
-    return
-  }
+  if (!navLinks) return
 
   const linkOffset = link.offsetLeft
   const linkWidth = link.offsetWidth
 
+  // overwrite: a newer move replaces one still in flight instead of being dropped
   gsap.to(indicator, {
     left: linkOffset,
     width: linkWidth,
     opacity: 1,
     duration: 0.4,
     ease: 'power3.out',
-    onComplete: () => {
-      indicatorAnimationInProgress = false
-    }
+    overwrite: true
   })
 }
 
@@ -192,7 +191,8 @@ function updateActiveSection(sectionId, navLinks) {
     // No nav link for this section (e.g., hero), hide indicator
     gsap.to('.nav-indicator', {
       opacity: 0,
-      duration: 0.3
+      duration: 0.3,
+      overwrite: true
     })
   }
 }
@@ -328,49 +328,95 @@ function initHorizontalScroll(containerSelector, trackSelector, progressBarSelec
   // Get cards within this track
   const cards = track.querySelectorAll('.project-card, .experience-card')
 
-  // Calculate the total scroll width
+  // Pinned layout limits (px)
+  const PIN_MIN_TOP = 64 // highest the pinned container goes - cards sit another 32px down, clear of the fixed nav
+  const PIN_BOTTOM_GAP = 16 // space kept below the pinned container
+  const MIN_ARTIFACT_HEIGHT = 160 // artifacts never shrink below this on very short viewports
+
+  // Distance to slide the track so the last card ends one padding-width from the right edge
+  // (track.scrollWidth leaves out the trailing padding, which put the last card flush against the screen edge)
   const getScrollWidth = () => {
-    return track.scrollWidth - container.offsetWidth
+    const lastCard = cards[cards.length - 1]
+    if (!lastCard) return 0
+    const paddingRight = parseFloat(getComputedStyle(track).paddingRight) || 0
+    return Math.max(0, lastCard.offsetLeft + lastCard.offsetWidth + paddingRight - container.offsetWidth)
   }
 
   // Scroll hint - hide when user starts scrolling
   const scrollHint = container.querySelector('.scroll-hint')
 
+  const setProgress = (progress) => {
+    if (progressBar) progressBar.style.width = `${progress * 100}%`
+  }
+
+  // Mobile: the track scrolls natively, so mirror its position in the progress bar and scroll hint
+  // (on desktop the track never overflows, so this doesn't fire)
+  const onTrackScroll = () => {
+    const maxScroll = track.scrollWidth - track.clientWidth
+    setProgress(maxScroll > 0 ? track.scrollLeft / maxScroll : 0)
+    scrollHint?.classList.toggle('hidden', track.scrollLeft > 20)
+  }
+  track.addEventListener('scroll', onTrackScroll, { passive: true })
+
   // Use ScrollTrigger.matchMedia for responsive animations
   ScrollTrigger.matchMedia({
     // Desktop: Horizontal scroll animation linked to vertical scroll
     "(min-width: 769px)": function () {
-      const scrollTriggerConfig = {
-        trigger: container,
-        start: 'top 20%',
-        end: () => `+=${getScrollWidth()}`,
-        scrub: 1,
-        anticipatePin: 1,
-        pin: true,
-        invalidateOnRefresh: true,
-        onUpdate: (self) => {
-          // Update progress bar
-          if (progressBar) {
-            gsap.to(progressBar, {
-              width: `${self.progress * 100}%`,
-              duration: 0.1,
-              ease: 'none'
-            })
-          }
-          // Hide scroll hint once user starts scrolling
-          if (scrollHint && self.progress > 0.03) {
-            scrollHint.classList.add('hidden')
-          } else if (scrollHint && self.progress <= 0.01) {
-            scrollHint.classList.remove('hidden')
-          }
+      // Keep the pinned cards fully on screen: pin 20% down when they fit, otherwise higher
+      // (but not under the nav), and shrink the artifacts if they still don't fit
+      let pinTop = PIN_MIN_TOP
+      const fitCardsToViewport = () => {
+        track.style.removeProperty('--artifact-max-height')
+        const viewportHeight = window.innerHeight
+        const overflow = track.offsetHeight - (viewportHeight - PIN_MIN_TOP - PIN_BOTTOM_GAP)
+        if (overflow > 0) {
+          const artifact = track.querySelector('.project-artifact')
+          const artifactHeight = Math.max(MIN_ARTIFACT_HEIGHT, artifact.offsetHeight - overflow)
+          track.style.setProperty('--artifact-max-height', `${artifactHeight}px`)
         }
+        pinTop = Math.max(PIN_MIN_TOP, Math.min(viewportHeight * 0.2, viewportHeight - track.offsetHeight - PIN_BOTTOM_GAP))
       }
+      fitCardsToViewport()
+      // Re-fit before ScrollTrigger recalculates positions (resize, fonts/images loading)
+      ScrollTrigger.addEventListener('refreshInit', fitCardsToViewport)
 
-      gsap.to(track, {
+      const horizontalTween = gsap.to(track, {
         x: () => -getScrollWidth(),
         ease: 'none',
-        scrollTrigger: scrollTriggerConfig
+        scrollTrigger: {
+          trigger: container,
+          start: () => `top ${pinTop}px`,
+          end: () => `+=${getScrollWidth()}`,
+          scrub: 1,
+          anticipatePin: 1,
+          pin: true,
+          invalidateOnRefresh: true,
+          onUpdate: (self) => {
+            setProgress(self.progress)
+            // Hide scroll hint once user starts scrolling
+            if (scrollHint && self.progress > 0.03) {
+              scrollHint.classList.add('hidden')
+            } else if (scrollHint && self.progress <= 0.01) {
+              scrollHint.classList.remove('hidden')
+            }
+          }
+        }
       })
+
+      // Sideways trackpad swipes over the pinned carousel drive it, instead of doing nothing
+      // (or triggering the browser's swipe-back gesture)
+      const onWheel = (e) => {
+        if (!horizontalTween.scrollTrigger.isActive || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+        e.preventDefault()
+        window.scrollBy({ top: e.deltaX, behavior: 'instant' })
+      }
+      container.addEventListener('wheel', onWheel, { passive: false })
+
+      return () => {
+        ScrollTrigger.removeEventListener('refreshInit', fitCardsToViewport)
+        container.removeEventListener('wheel', onWheel)
+        track.style.removeProperty('--artifact-max-height')
+      }
     },
 
     // Mobile: Native scroll, reset transforms
@@ -378,21 +424,8 @@ function initHorizontalScroll(containerSelector, trackSelector, progressBarSelec
       // Clear any transform applied by desktop animation
       gsap.set(track, { clearProps: "x" });
 
-      // Reset progress bar
-      if (progressBar) {
-        gsap.set(progressBar, { width: "0%" });
-      }
-
-      // Hide scroll hint when user scrolls the track on mobile
-      if (scrollHint) {
-        track.addEventListener('scroll', () => {
-          if (track.scrollLeft > 20) {
-            scrollHint.classList.add('hidden')
-          } else {
-            scrollHint.classList.remove('hidden')
-          }
-        }, { passive: true })
-      }
+      // Sync progress bar and hint with the track's current position
+      onTrackScroll()
     }
   });
 
@@ -455,8 +488,13 @@ function initInteractions() {
   // Import ScrollToPlugin for smooth scrolling
   gsap.registerPlugin(ScrollToPlugin)
 
+  // Hover effects only on devices that can hover - on touch screens a tap triggers
+  // mouseenter with no mouseleave, leaving the element stuck in its hover state
+  const canHover = window.matchMedia('(hover: hover)').matches
+  const hoverTargets = (selector) => canHover ? document.querySelectorAll(selector) : []
+
   // Card hover effects with slide
-  document.querySelectorAll('.project-card, .experience-card').forEach(card => {
+  hoverTargets('.project-card, .experience-card').forEach(card => {
     card.addEventListener('mouseenter', () => {
       gsap.to(card, {
         y: -12,
@@ -494,7 +532,7 @@ function initInteractions() {
   })
 
   // Button hover effects
-  document.querySelectorAll('.btn-primary').forEach(btn => {
+  hoverTargets('.btn-primary').forEach(btn => {
     btn.addEventListener('mouseenter', () => {
       gsap.to(btn, {
         scale: 1.05,
@@ -513,7 +551,7 @@ function initInteractions() {
   })
 
   // Social link hover with rotation
-  document.querySelectorAll('.social-link').forEach(link => {
+  hoverTargets('.social-link').forEach(link => {
     link.addEventListener('mouseenter', () => {
       gsap.to(link, {
         y: -6,
